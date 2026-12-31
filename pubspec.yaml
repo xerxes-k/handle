@@ -1,0 +1,22 @@
+name: handle
+description: "Todos, events and memos kept as lines in Obsidian notes."
+publish_to: 'none'
+version: 0.5.2+7
+
+environment:
+  sdk: ^3.14.4
+
+dependencies:
+  calendar_date_picker2: ^4.0.0
+  flutter:
+    sdk: flutter
+  kalender: 0.34.0
+  material_ui: ^1.1.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
