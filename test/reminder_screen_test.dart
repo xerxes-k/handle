@@ -323,6 +323,17 @@ void main() {
     await tap(t, S.cancel);
     expect(find.text(S.openNote), findsOneWidget);
     expect(find.text('a.md'), findsOneWidget);
+    // The page follows the todo once it is linked.
+    await tap(t, S.linkEvent);
+    await tap(t, find.text('ALM').last);
+    expect(
+      files.text('a.md'),
+      contains('- [ ] [[x|Call]] [remind:: 2026-12-30 13:00] [[ALM]] 📅'),
+    );
+    expect(find.text('Call'), findsOneWidget);
+    expect(find.text(S.changeEvent), findsOneWidget);
+    expect(find.text(S.reminderGone), findsNothing);
+    expect(notified, hasLength(2));
   });
 
   testWidgets('a tap that starts Handle opens the item after reading', (

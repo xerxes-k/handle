@@ -316,12 +316,19 @@ class _HomeState extends State<Home> {
             else
               TodoDetails(
                 todo: found,
-                events: eventsOf(found, vault.events),
+                title: S.todoTitle(found, vault.eventIndex),
+                events: _eventsFor(found, vault.eventIndex),
                 onTick: () => _tap(last),
                 onDate: () => _changeDate(last),
                 onRemind: () => _remind(last),
                 onNote: () => _openNote(last.path),
                 onEvent: _openEvent,
+                onLink: (name) async {
+                  final linked = await _linkEvent(last, name);
+                  if (linked == null || !mounted) return;
+                  last = linked;
+                  _version.value++;
+                },
               ),
           ],
         ),
@@ -329,6 +336,54 @@ class _HomeState extends State<Home> {
     });
     unawaited(Navigator.push(context, route));
     return route;
+  }
+
+  /// The events [todo] belongs to. [here] is the one whose page is open.
+  List<TodoEvent> _eventsFor(Todo todo, EventIndex events, {Event? here}) {
+    final names = linksIn(todo.raw);
+    return [
+      for (final e in events.of(todo))
+        (
+          event: e,
+          name: switch (events.nameOf(e)) {
+            final name? when names.contains(name.toLowerCase()) => name,
+            _ => null,
+          },
+          here: e.path == here?.path && e.raw == here?.raw,
+        ),
+    ];
+  }
+
+  /// Asks for an event to link [todo] to, instead of the one named [from]. Gives
+  /// the todo as it is then, or null if nothing was changed.
+  Future<Todo?> _linkEvent(Todo todo, String? from) async {
+    final vault = _vault;
+    final choice = await _pickEvent();
+    if (choice == null || !mounted || vault == null || vault != _vault) {
+      return null;
+    }
+    final to = choice.name;
+    if (from == null && to == null) return null;
+    final line = todo.parsed.withEvent(
+      from: from,
+      to: to,
+      hidden: vault.eventIndex.hidden(todo),
+    );
+    if (!await _change(
+      todo,
+      (vault) => vault.setEvent(todo, from: from, to: to),
+    )) {
+      return null;
+    }
+    Todo? found;
+    for (final t in vault.todos) {
+      if (t.path != todo.path || t.raw != line) continue;
+      if (found == null ||
+          (t.line - todo.line).abs() < (found.line - todo.line).abs()) {
+        found = t;
+      }
+    }
+    return found;
   }
 
   Future<void> _remind(Item item) async {
@@ -380,6 +435,7 @@ class _HomeState extends State<Home> {
         changed: vault.lastChange,
         warnings: _warnings(),
         failed: _failed && !_scanning,
+        titleOf: (todo) => S.todoTitle(todo, vault.eventIndex),
         onDay: _openDay,
         onEvent: _openEvent,
         onRefresh: _refresh,
@@ -441,7 +497,7 @@ class _HomeState extends State<Home> {
               t,
         ],
         row: (todo, {required first, required last}) =>
-            _row(todo, eventsOf(todo, vault.events), first: first, last: last),
+            _row(todo, vault.eventIndex, first: first, last: last),
         onEvent: _openEvent,
       );
     });
@@ -904,13 +960,8 @@ class _HomeState extends State<Home> {
           ...todos.where((t) => !t.parsed.done),
           ...todos.where((t) => t.parsed.done),
         ],
-        row: (todo, {required first, required last}) => _row(
-          todo,
-          eventsOf(todo, _vault?.events ?? []),
-          first: first,
-          last: last,
-          except: e,
-        ),
+        row: (todo, {required first, required last}) =>
+            _row(todo, _vault!.eventIndex, first: first, last: last, except: e),
         onEdit: edit,
         onDelete: delete,
         onOpenNote: (e) => _openNote(e.path),
@@ -1134,7 +1185,7 @@ class _HomeState extends State<Home> {
             index: _tab.index,
             sizing: StackFit.expand,
             children: [
-              _list(events),
+              _list(_vault!.eventIndex),
               if (_calendarOpened)
                 CalendarView(
                   key: _calendar,
@@ -1154,7 +1205,7 @@ class _HomeState extends State<Home> {
     );
   }
 
-  Widget _list(List<Event> events) {
+  Widget _list(EventIndex events) {
     final all = _vault!.todos;
     final shown = [
       for (final t in all)
@@ -1188,7 +1239,7 @@ class _HomeState extends State<Home> {
                   switch (rows.isEmpty ? S.noTodos : rows[i]) {
                     final Todo todo => _row(
                       todo,
-                      eventsOf(todo, events),
+                      events,
                       first: i == 0 || rows[i - 1] is! Todo,
                       last: i == rows.length - 1 || rows[i + 1] is! Todo,
                     ),
@@ -1266,18 +1317,19 @@ class _HomeState extends State<Home> {
     );
   }
 
-  /// [events] are those it belongs to. [first] and [last] are its place among
+  /// [first] and [last] are its place among
   /// the todos around it. [except] is the event whose page this is.
   Widget _row(
     Todo todo,
-    List<Event> events, {
+    EventIndex events, {
     required bool first,
     required bool last,
     Event? except,
   }) => TodoRow(
     todo: todo,
+    title: S.todoTitle(todo, events),
     events: [
-      for (final e in events)
+      for (final e in events.of(todo))
         if (!identical(e, except)) e,
     ],
     today: isoDate(widget.now()),
@@ -1322,14 +1374,13 @@ class _HomeState extends State<Home> {
                 child: SingleChildScrollView(
                   child: TodoDetails(
                     todo: found,
-                    events: [
-                      for (final e in eventsOf(found, now!.events))
-                        if (e.path != except?.path || e.raw != except?.raw) e,
-                    ],
+                    title: S.todoTitle(found, now!.eventIndex),
+                    events: _eventsFor(found, now.eventIndex, here: except),
                     onDate: () => close(() => _changeDate(found)),
                     onRemind: () => close(() => _remind(found)),
                     onNote: () => close(() => _openNote(found.path)),
                     onEvent: (e) => close(() => _openEvent(e)),
+                    onLink: (name) => close(() => _linkEvent(found, name)),
                   ),
                 ),
               );

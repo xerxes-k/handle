@@ -22,7 +22,7 @@ Everything stays as plain lines in your own notes. Handle has no database, no ac
 - Riesling goes well with spicy Thai food [[wine]]
 ```
 
-- **Todos:** overdue, today, upcoming and inbox, from any note. Add, tick and set dates.
+- **Todos:** overdue, today, upcoming and inbox, from any note. Add, tick, set dates and link them to events.
 - **Calendar:** month, week and day views, with events over several days.
 - **Memos:** quick notes that can link to notes and events.
 - **Morning report:** today and the next four days, on one page.

@@ -1,3 +1,4 @@
+import 'links.dart';
 import 'reminder.dart';
 
 /// One checkbox line, without its line ending.
@@ -106,6 +107,94 @@ class TodoLine {
   /// The line with a link to [name], before the fields: Tasks reads those only
   /// at the end.
   String withLink(String name) => _withText('[[$name]]');
+
+  /// [text] for showing: links by name, without those to [hidden] at its end.
+  /// Inside a sentence they stay, and so they do if nothing else is left.
+  String title(Set<String> hidden) =>
+      showLinks(_linksAtEnd(text, 0, text.length, hidden).fold(text, _without))
+          .trim();
+
+  /// The links to [names] that only links, tags and reminders follow, last
+  /// first. None if nothing but tags and reminders would be left.
+  static List<_Span> _linksAtEnd(
+    String line,
+    int from,
+    int end,
+    Set<String> names, [
+    List<RegExpMatch> reminders = const [],
+  ]) {
+    if (names.isEmpty) return const [];
+    final found = <_Span>[];
+    final links = {for (final link in linkSpans(line)) link.end: link};
+    final marks = {for (final m in reminders) m.end: m.start};
+    var others = false;
+    bool space(int i) => line[i].trim().isEmpty;
+    while (true) {
+      while (end > from && space(end - 1)) {
+        end--;
+      }
+      if (end <= from) return others ? found : const [];
+      if (marks[end] case final start?) {
+        end = start;
+        continue;
+      }
+      final link = links[end];
+      var start = link?.start ?? end;
+      if (link == null) {
+        while (start > from && !space(start - 1)) {
+          start--;
+        }
+        if (line[start] != '#') return found;
+      } else if (start > from && !space(start - 1)) {
+        // Part of a word, or a picture.
+        return found;
+      } else if (names.contains(link.name)) {
+        found.add((start: start, end: end));
+      } else {
+        others = true;
+      }
+      end = start;
+    }
+  }
+
+  /// The line with its links to the event [from] replaced by one to [to]. Either
+  /// may be null, for none. Only links that [title] leaves out with these [hidden]
+  /// names are deleted: others leave their words. Null if
+  /// anything else would read differently, so nothing should be written.
+  String? withEvent({String? from, String? to, Set<String> hidden = const {}}) {
+    final old = from?.toLowerCase(), wanted = to?.toLowerCase();
+    if (old == wanted) return raw;
+    var changed = raw;
+    if (old != null) {
+      final atEnd = _linksAtEnd(raw, _mark + 2, _textEnd, hidden, _reminders);
+      for (final link in linkSpans(raw).reversed) {
+        if (link.name != old) continue;
+        final span = (start: link.start, end: link.end);
+        changed = atEnd.contains(span)
+            ? _without(changed, span)
+            : changed.replaceRange(link.start, link.end, link.shown);
+      }
+    }
+    if (to != null && !linksIn(changed).contains(wanted)) {
+      final line = tryParse(changed);
+      if (line == null) return null;
+      changed = line.withLink(to);
+    }
+    final result = tryParse(changed);
+    final names = linksIn(raw)..remove(old);
+    if (wanted != null) names.add(wanted);
+    return result != null &&
+            result.done == done &&
+            result.repeats == repeats &&
+            result.reminder == reminder &&
+            result.oddReminder == oddReminder &&
+            // A link after the date kept Tasks from reading it.
+            (due == null || result.due == due) &&
+            linksIn(changed).length == names.length &&
+            linksIn(changed).containsAll(names)
+        ? changed
+        : null;
+  }
 
   String _withText(String added) {
     final spaced = raw.substring(0, _textEnd).trimRight().length == _textEnd;

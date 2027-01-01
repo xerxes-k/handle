@@ -44,6 +44,7 @@ class CalendarViewState extends State<CalendarView> {
     CalendarMode.month: MonthViewConfiguration.singleMonth(
       displayRange: _range,
       nowCallback: _now,
+      initialDateTime: _now(),
     ),
     CalendarMode.week: MultiDayViewConfiguration.week(
       displayRange: _range,

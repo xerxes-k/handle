@@ -10,6 +10,7 @@ import 'strings.dart';
 class TodoRow extends StatelessWidget {
   const TodoRow({
     required this.todo,
+    required this.title,
     required this.events,
     required this.today,
     required this.first,
@@ -20,6 +21,9 @@ class TodoRow extends StatelessWidget {
     super.key,
   });
   final Todo todo;
+
+  /// What to show as its text.
+  final String title;
 
   /// Those it belongs to.
   final List<Event> events;
@@ -39,7 +43,7 @@ class TodoRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = todo.parsed;
     final theme = Theme.of(context), colors = theme.colorScheme;
-    final title = theme.textTheme.bodyLarge!.copyWith(
+    final large = theme.textTheme.bodyLarge!.copyWith(
       fontWeight: FontWeight.w500,
       color: t.done ? colors.onSurfaceVariant : colors.onSurface,
       decoration: t.done ? TextDecoration.lineThrough : null,
@@ -61,8 +65,9 @@ class TodoRow extends StatelessWidget {
     final rest = [
       if (!overdue) date,
       if (t.repeats) S.repeats,
+      // First, as the title doesn't name them.
+      for (final e in events) S.titleOf(e.parsed),
       todo.path.split('/').last,
-      for (final e in events) e.parsed.title,
     ].join(' · ');
     const round = Radius.circular(18), square = Radius.circular(5);
     return Padding(
@@ -89,7 +94,7 @@ class TodoRow extends StatelessWidget {
                     child: Checkbox(
                       value: t.done,
                       onChanged: t.repeats ? null : (_) => onTick(),
-                      semanticLabel: t.text,
+                      semanticLabel: title,
                     ),
                   ),
                   const SizedBox(width: 4),
@@ -98,11 +103,11 @@ class TodoRow extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          t.text.isEmpty ? S.noText : t.text,
+                          title,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: title,
-                          strutStyle: _strut(title),
+                          style: large,
+                          strutStyle: _strut(large),
                         ),
                         const SizedBox(height: 2),
                         Row(
@@ -165,24 +170,36 @@ class TodoRow extends StatelessWidget {
   }
 }
 
+/// An event that a todo belongs to. [name] is the link that can be changed: null
+/// if they only share a person or a place. [here] is the one whose page is open.
+typedef TodoEvent = ({Event event, String? name, bool here});
+
 /// Everything about a todo in full, and what can be done with it.
 class TodoDetails extends StatelessWidget {
   const TodoDetails({
     required this.todo,
+    required this.title,
     required this.events,
     required this.onDate,
     required this.onRemind,
     required this.onNote,
     required this.onEvent,
+    required this.onLink,
     this.onTick,
     super.key,
   });
   final Todo todo;
 
+  /// What to show as its text.
+  final String title;
+
   /// Those it belongs to.
-  final List<Event> events;
+  final List<TodoEvent> events;
   final VoidCallback onDate, onRemind, onNote;
   final void Function(Event event) onEvent;
+
+  /// Changes the event with this name, or adds one.
+  final void Function(String? name) onLink;
 
   /// Shows a checkbox if given.
   final VoidCallback? onTick;
@@ -202,10 +219,7 @@ class TodoDetails extends StatelessWidget {
                   value: t.done,
                   onChanged: t.repeats ? null : (_) => tick(),
                 ),
-          title: Text(
-            t.text.isEmpty ? S.noText : t.text,
-            style: Theme.of(context).textTheme.titleLarge,
-          ),
+          title: Text(title, style: Theme.of(context).textTheme.titleLarge),
           subtitle: t.repeats ? const Text(S.repeating) : null,
         ),
         ListTile(
@@ -225,19 +239,41 @@ class TodoDetails extends StatelessWidget {
             subtitle: Text(reminder ?? S.noReminder),
             onTap: fixed ? null : onRemind,
           ),
+        if (!fixed && events.every((e) => e.name == null))
+          ListTile(
+            leading: const Icon(Icons.link),
+            title: const Text(S.linkEvent),
+            subtitle: const Text(S.noEvent),
+            onTap: () => onLink(null),
+          ),
+        for (final (:event, :name, :here) in events)
+          if (!fixed && name != null)
+            ListTile(
+              leading: const Icon(Icons.link),
+              title: const Text(S.changeEvent),
+              subtitle: Text(S.titleOf(event.parsed)),
+              onTap: () => onLink(name),
+              trailing: here
+                  ? null
+                  : IconButton(
+                      tooltip: S.openEvent,
+                      onPressed: () => onEvent(event),
+                      icon: const Icon(Icons.chevron_right),
+                    ),
+            )
+          else
+            ListTile(
+              leading: const Icon(Icons.link),
+              title: Text(here ? S.event : S.openEvent),
+              subtitle: Text(S.titleOf(event.parsed)),
+              onTap: here ? null : () => onEvent(event),
+            ),
         ListTile(
           leading: const Icon(Icons.description_outlined),
           title: const Text(S.openNote),
           subtitle: Text(todo.path),
           onTap: onNote,
         ),
-        for (final e in events)
-          ListTile(
-            leading: const Icon(Icons.link),
-            title: const Text(S.openEvent),
-            subtitle: Text(e.parsed.title),
-            onTap: () => onEvent(e),
-          ),
       ],
     );
   }

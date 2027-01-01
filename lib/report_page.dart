@@ -2,7 +2,6 @@ import 'package:material_ui/material_ui.dart';
 
 import 'android_report.dart';
 import 'core/event_line.dart';
-import 'core/links.dart';
 import 'core/note.dart';
 import 'core/report.dart';
 import 'strings.dart';
@@ -15,6 +14,7 @@ class ReportPage extends StatelessWidget {
     required this.changed,
     required this.warnings,
     required this.failed,
+    required this.titleOf,
     required this.onDay,
     required this.onEvent,
     required this.onRefresh,
@@ -34,6 +34,9 @@ class ReportPage extends StatelessWidget {
 
   /// Whether the notes couldn't be read at all.
   final bool failed;
+
+  /// What to show as a todo's text.
+  final String Function(Todo todo) titleOf;
   final void Function(String date) onDay;
   final void Function(Event event) onEvent;
   final Future<void> Function() onRefresh;
@@ -123,10 +126,7 @@ class ReportPage extends StatelessWidget {
           () => onEvent(event),
         ),
       for (final todo in day.todos.take(_names))
-        _line(
-          todo.parsed.text.isEmpty ? S.noText : showLinks(todo.parsed.text),
-          () => onDay(day.date),
-        ),
+        _line(titleOf(todo), () => onDay(day.date)),
       if (day.todos.length > _names)
         _line(S.moreTodos(day.todos.length - _names), () => onDay(day.date)),
       if (day.todos.isEmpty && day.events.isEmpty)

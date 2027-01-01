@@ -248,3 +248,28 @@ Everything above is copied from the brief. This part was written by the builder.
 - After setting and removing a reminder, `Call📅 2026-12-31` has a space before the date.
 - Not tried: Android 7 to 14, and a real 3-hour check.
 - A new item can't get a reminder in its form. Add it first, then tap the bell.
+
+### After step 5: linking a todo to an event (0.5.3, 2027-01-01)
+
+**Agreed with the user**
+
+- An event is a basic part of a todo, like its date and reminder. The todo's panel sets, changes or removes it at any time. No "add existing todo" button on the event's page.
+- The date stays last in the line, as Tasks needs it. Handle doesn't read a date with a link after it.
+- A todo's text doesn't show the links to its events. They are in the small line below it, before the note's name, which is cut first if there is no room.
+
+**How it behaves**
+
+- Only an event's own name (`nameOf`) can be changed. A `[[person]]` that several events share can't.
+- It is only hidden if it is the event's whole title, or its only link, at the end, after text with a web address, tag or field, as Handle adds it. In `lunch with [[Kim]]` it may be a person, so todos keep showing "Kim".
+- Hidden are links at the end of the text, also with tags, reminders or other links after them. Inside a sentence, or if nothing else would be left, the name stays without brackets. All other links show without brackets too. The same goes for the report and notifications.
+- A new link goes before the fields Tasks reads. Removing a hidden link deletes it. Removing one that is shown leaves its words.
+- Removing or changing a link that stood after the date makes the date readable again.
+- It is refused if the date, the reminder or another link would read differently.
+- As with the date, ticked and repeating todos can't be changed.
+- `EventIndex` in `links.dart` finds a todo's events. `Vault` keeps one until a note changes, so rows stay quick.
+- Of events with the same name, a todo belongs to all. Changing one changes them all.
+
+**Known limits**
+
+- A todo of only tags keeps the event's name as its text when the link is removed. So does one where a tab stands between a tag and the link.
+- A todo of only a block ID gets its link after the ID.

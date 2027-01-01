@@ -175,8 +175,11 @@ abstract final class S {
   static String withCount(String text, int open) =>
       open == 0 ? text : '$text <$open>';
   static String moreTodos(int more) => '+ $more';
-  static String todoTitle(TodoLine t) =>
-      t.text.isEmpty ? noText : showLinks(t.text);
+  static String todoTitle(Todo todo, EventIndex events) {
+    final title = todo.parsed.title(events.hidden(todo));
+    return title.isEmpty ? noText : title;
+  }
+
   static String titleOf(EventLine e) => e.title.isEmpty ? noText : e.title;
 
   /// An event on [date], the first day it is listed on.
@@ -256,6 +259,9 @@ abstract final class S {
   static const changeDate = 'Change date';
   static const openNote = 'Open note';
   static const openEvent = 'Open event';
+  static const event = 'Event';
+  static const linkEvent = 'Link to event';
+  static const changeEvent = 'Change event';
   static const reminderLabel = 'Reminder';
 
   /// In a list, where there is little room.

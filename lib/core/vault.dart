@@ -120,9 +120,13 @@ class Vault {
   ];
 
   /// Every event, by note path and then line.
-  List<Event> get events => [
+  List<Event> get events => eventIndex.events;
+
+  /// Kept until a note changes.
+  EventIndex get eventIndex => _eventIndex ??= EventIndex([
     for (final path in _notes.keys.toList()..sort()) ..._notes[path]!.$3,
-  ];
+  ]);
+  EventIndex? _eventIndex;
 
   /// Every memo, newest first: new ones go at the end of the note.
   List<Memo> get memos => [
@@ -147,6 +151,7 @@ class Vault {
     lastChange = newest == 0
         ? null
         : DateTime.fromMillisecondsSinceEpoch(newest);
+    _eventIndex = null;
     _notes.removeWhere((path, _) => !present.contains(path));
     _unreadable.removeWhere((path) => !present.contains(path));
 
@@ -181,6 +186,7 @@ class Vault {
   });
 
   void _keep(String path, NoteStat? stat, Note note) {
+    _eventIndex = null;
     _notes[path] = (stat, note.todos, note.events, note.memos);
     _unreadable.remove(path);
   }
@@ -193,10 +199,12 @@ class Vault {
     } on VaultLost {
       rethrow;
     } on NoteMissing {
+      _eventIndex = null;
       _notes.remove(path);
       _unreadable.remove(path);
     } catch (_) {
       // Not remembered, so every scan tries again.
+      _eventIndex = null;
       _notes.remove(path);
       _unreadable.add(path);
     }
@@ -217,6 +225,18 @@ class Vault {
   Future<EditResult> setDue(Todo todo, String? due) async {
     if (todo.parsed.done) return EditResult.ignored;
     return _editTodo(todo, (line) => line.withDue(due), done: false);
+  }
+
+  /// Links an open todo to the event named [to] instead of the one named [from].
+  /// Either may be null, for none.
+  Future<EditResult> setEvent(Todo todo, {String? from, String? to}) async {
+    if (todo.parsed.done) return EditResult.ignored;
+    final hidden = eventIndex.hidden(todo);
+    return _editTodo(
+      todo,
+      (line) => line.withEvent(from: from, to: to, hidden: hidden),
+      done: false,
+    );
   }
 
   /// Sets, changes or removes the reminder of an open todo or an event.

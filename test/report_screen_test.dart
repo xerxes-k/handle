@@ -145,7 +145,7 @@ void main() {
       '- [[ALM]] [event:: 2026-12-30] [time:: 14:00-15:00]\n'
       '- Jeju trip [event:: 2027-01-02] [end:: 2027-01-04]\n'
       '- [ ] Slides [[ALM]]\n'
-      '- [ ] one 📅 2026-12-30\n- [ ] [[x/y|two]] 📅 2026-12-29\n'
+      '- [ ] one [[ALM]] 📅 2026-12-30\n- [ ] [[x/y|two]] 📅 2026-12-29\n'
       '- [ ] three 📅 2026-12-28\n- [ ] four 📅 2026-12-27\n'
       '- [ ] five 📅 2026-12-26\n- [ ] six 📅 2026-12-25\n'
       '- [ ] later 📅 2027-01-03\n';
@@ -157,7 +157,7 @@ void main() {
     expect(find.text('Wed 30 Dec'), findsOneWidget);
     for (final text in [
       'Today <6>',
-      '14:00 ALM <1>',
+      '14:00 ALM <2>',
       'one',
       'five',
       '+ 1',

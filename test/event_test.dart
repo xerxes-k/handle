@@ -7,6 +7,7 @@ import 'package:handle/core/backups.dart';
 import 'package:handle/core/event_line.dart';
 import 'package:handle/core/links.dart';
 import 'package:handle/core/note.dart';
+import 'package:handle/core/todo_line.dart';
 import 'package:handle/core/vault.dart';
 import 'package:handle/core/vault_files.dart';
 
@@ -497,12 +498,139 @@ void main() {
       }
     });
 
+    test('an event stays in a todo if its name may be a person', () async {
+      files.put(
+        'a.md',
+        '- lunch with [[Kim]] [event:: $d]\n'
+            '- see https://a.b/c [[Talk]] [event:: $d]\n'
+            '- [ ] gift for [[Kim]]\n- [ ] slides [[Talk]]\n- [x] x [[Kim]]\n',
+      );
+      await vault.scan();
+      final [gift, slides, ticked] = vault.todos;
+      expect(vault.eventIndex.hidden(gift), isEmpty);
+      expect(vault.eventIndex.hidden(slides), {'talk'});
+      expect(await vault.setEvent(ticked, from: 'Kim'), EditResult.ignored);
+      expect(await vault.setEvent(gift, from: 'Kim'), EditResult.saved);
+      expect(await vault.setEvent(slides, from: 'Talk'), EditResult.saved);
+      expect(
+        files.text('a.md'),
+        endsWith('- [ ] gift for Kim\n- [ ] slides\n- [x] x [[Kim]]\n'),
+      );
+      expect(vault.eventIndex.of(vault.todos.first), isEmpty);
+    });
+
     test('a line of many backticks is read quickly', () {
       final clock = Stopwatch()..start();
       expect(parse('- ${'`' * 100000} [event:: $d]')?.when, allDay);
       expect(clock.elapsedMilliseconds, lessThan(1000));
     });
   });
+  group('the event of a todo', () {
+    TodoLine todo(String text) => TodoLine.tryParse('- [ ] $text')!;
+
+    test('is not part of its title, unless the sentence needs it', () {
+      for (final (text, title) in [
+        ('slides [[ALM]]', 'slides'),
+        ('slides [[work/alm|it]] 📅 $d', 'slides'),
+        ('slides [[ALM]] #work 📅 $d', 'slides #work'),
+        ('slides #work [[ALM]] [[Fair]]', 'slides #work'),
+        ('slides [[ALM]] [[wine]]', 'slides wine'),
+        ('slides [[ALM]] [remind:: 1 day before] 📅 $d', 'slides'),
+        ('slides 📅 $d [[ALM]]', 'slides 📅 $d'),
+        ('ask [[ALM]] about it', 'ask ALM about it'),
+        ('see ([[ALM]])', 'see (ALM)'),
+        ('see ![[ALM]]', 'see !ALM'),
+        ('[[ALM]]', 'ALM'),
+        ('[[x|Call]] [[ALM]]', 'Call'),
+        ('[[ALM]] [[Fair]]', 'ALM Fair'),
+        ('[[ALM]] #work', 'ALM #work'),
+        ('call [[Kim|her]]', 'call her'),
+        ('', ''),
+      ]) {
+        expect(todo(text).title({'alm', 'fair'}), title, reason: text);
+      }
+    });
+
+    test('is only a link of its own, not one that events share', () {
+      final n = Note.parse(
+        'n.md',
+        utf8.encode(
+          '- [[ALM]] with [[Kim]] [event:: $d]\n- see [[Kim]] [event:: $d]\n'
+          '- [ ] call [[Kim]] [[ALM]] [[x]]\n',
+        ),
+      );
+      final index = EventIndex(n.events);
+      expect(index.hidden(n.todos.single), isEmpty);
+      expect([for (final e in n.events) index.nameOf(e)], ['ALM', null]);
+      expect(index.of(n.todos.single), n.events);
+    });
+
+    test('is found quickly, however many events share a name', () {
+      final n = Note.parse(
+        'n.md',
+        utf8.encode(
+          '${[for (var i = 0; i < 12000; i++) '- [[M $i]] with [[Kim]] [event:: $d]\n'].join()}'
+          '- [ ] call [[Kim]]\n',
+        ),
+      );
+      final index = EventIndex(n.events), todo = n.todos.single;
+      final clock = Stopwatch()..start();
+      for (var i = 0; i < 20; i++) {
+        expect(todo.parsed.title(index.hidden(todo)), 'call Kim');
+        for (final e in index.of(todo)) {
+          index.nameOf(e);
+        }
+      }
+      expect(clock.elapsedMilliseconds, lessThan(3000));
+    });
+
+    test('can be set, changed and removed, and the rest stays', () {
+      for (final (text, from, to, changed) in [
+        ('a', null, 'ALM', 'a [[ALM]]'),
+        ('a  b ⏫ 📅 $d ^id ', null, 'ALM', 'a  b [[ALM]] ⏫ 📅 $d ^id '),
+        (
+          'a #t 🔁 every day 📅 $d',
+          null,
+          'ALM',
+          'a [[ALM]] #t 🔁 every day 📅 $d',
+        ),
+        ('a [[x/alm|it]]  #t 📅 $d', 'ALM', 'Fair', 'a [[Fair]]  #t 📅 $d'),
+        ('a [[ALM]] [[Kim]] 📅 $d', 'ALM', null, 'a [[Kim]] 📅 $d'),
+        ('a [[ALM]] [[ALM#x]]', 'ALM', null, 'a'),
+        ('a [[ALM]] [[Fair]]', 'ALM', 'Fair', 'a [[Fair]]'),
+        ('a [[ALM]]', 'ALM', 'alm', 'a [[ALM]]'),
+        (
+          'a [[ALM]] [remind:: 1 day before] 📅 $d',
+          'ALM',
+          null,
+          'a [remind:: 1 day before] 📅 $d',
+        ),
+        ('ask [[ALM|them]] now', 'ALM', 'Fair', 'ask them now [[Fair]]'),
+        ('[[ALM]] 📅 $d', 'ALM', null, 'ALM 📅 $d'),
+        ('[[ALM]] [[wine]]', 'ALM', null, '[[wine]]'),
+        // The date can be read again.
+        ('a 📅 $d [[ALM]]', 'ALM', null, 'a 📅 $d'),
+        ('a 📅 $d [[ALM]]', 'ALM', 'Fair', 'a [[Fair]] 📅 $d'),
+        // It would get another date.
+        ('a 📅 2020-01-01 [[ALM]] 📅 $d', 'ALM', null, null),
+      ]) {
+        final line = todo(text);
+        final result = line.withEvent(
+          from: from,
+          to: to,
+          hidden: {'alm', 'fair'},
+        );
+        expect(result, changed == null ? null : '- [ ] $changed', reason: text);
+        if (result == null || line.due == null && text.contains('📅')) continue;
+        expect(
+          TodoLine.tryParse(result)!.title({'alm', 'fair'}),
+          line.title({'alm', 'fair'}),
+          reason: text,
+        );
+      }
+    });
+  });
+
   group('names', () {
     Note note(String text) => Note.parse('n.md', utf8.encode(text));
 
@@ -520,8 +648,9 @@ void main() {
       final [alm, other] = n.events;
       expect([for (final t in todosOf(alm, n.todos)) t.line], [2, 4]);
       expect(todosOf(other, n.todos), isEmpty);
-      expect(eventsOf(n.todos.first, n.events).single, same(alm));
-      expect(eventsOf(n.todos[1], n.events), isEmpty);
+      final index = EventIndex(n.events);
+      expect(index.of(n.todos.first).single, same(alm));
+      expect(index.of(n.todos[1]), isEmpty);
     });
     test('of an event: its own link, not one it shares', () {
       final n = note(

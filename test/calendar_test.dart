@@ -371,7 +371,9 @@ void main() {
     expect(find.textContaining('other'), findsNothing);
     // The panel offers its other event, not the one already open.
     await tap(t, find.byType(TodoRow).first);
-    expect(find.text(S.openEvent), findsOneWidget);
+    expect(find.text('slides'), findsNWidgets(2));
+    expect(find.text(S.changeEvent), findsNWidgets(2));
+    expect(find.byTooltip(S.openEvent), findsOneWidget);
     expect(find.text('Fair'), findsOneWidget);
     await tap(t, find.byType(ModalBarrier).last);
     await tap(t, find.byType(Checkbox).first);
@@ -434,9 +436,9 @@ void main() {
       )
       ..put('b.md', '- [ ] slides [[ALM 1]]\n');
     await start(t, calendar: false);
-    expect(find.textContaining('b.md · ALM 1'), findsOneWidget);
-    await tap(t, 'slides [[ALM 1]]');
-    await tap(t, S.openEvent);
+    expect(find.textContaining('ALM 1 · b.md'), findsOneWidget);
+    await tap(t, 'slides');
+    await tap(t, find.byTooltip(S.openEvent));
     expect(find.text('Thu 2026-12-31 · ${S.allDay}'), findsOneWidget);
     await tap(t, find.byType(BackButton));
     await tap(t, find.byTooltip(S.newTodo));
@@ -446,6 +448,43 @@ void main() {
     await tap(t, find.text('ALM 1').last);
     await tap(t, S.add);
     expect(files.text(Vault.todoFile), '- [ ] room [[ALM 1]]\n');
+  });
+
+  testWidgets('an open todo can be linked, moved to another event and freed', (
+    t,
+  ) async {
+    files
+      ..put(
+        'a.md',
+        '- [[ALM]] [event:: 2026-12-31]\n- Fair [event:: 2027-01-02]\n',
+      )
+      ..put('b.md', '- [ ] slides 📅 2026-12-31\n- [x] old [[ALM]]\n');
+    await start(t, calendar: false);
+    Future<void> pick(String row, String event) async {
+      await tap(t, 'slides');
+      await tap(t, row);
+      await tap(t, find.text(event).last);
+    }
+
+    String line() => files.text('b.md').split('\n').first;
+    await pick(S.linkEvent, S.noEvent);
+    expect(files.writes, 0);
+    await pick(S.linkEvent, 'ALM');
+    expect(line(), '- [ ] slides [[ALM]] 📅 2026-12-31');
+    expect(find.text('slides'), findsOneWidget);
+    expect(find.textContaining('ALM · b.md'), findsOneWidget);
+    // This event has no name yet.
+    await pick(S.changeEvent, 'Fair');
+    await tap(t, S.save);
+    // The event is saved first, then the todo.
+    await settle(t);
+    expect(files.text('a.md'), contains('- [[Fair]] [event:: 2027-01-02]'));
+    expect(line(), '- [ ] slides [[Fair]] 📅 2026-12-31');
+    await pick(S.changeEvent, S.noEvent);
+    expect(line(), '- [ ] slides 📅 2026-12-31');
+    await tap(t, 'slides');
+    expect(find.text(S.linkEvent), findsOneWidget);
+    expect(files.text('b.md'), endsWith('\n- [x] old [[ALM]]\n'));
   });
 
   test('an event spans its days without its end', () {

@@ -58,7 +58,7 @@ abstract final class AndroidReminders {
         'lost': result.lost,
         'show': [
           for (final (:key, :item) in show)
-            {'key': key, 'title': _title(item, todos), 'text': _about(item)},
+            {'key': key, 'title': _title(item, vault), 'text': _about(item)},
         ],
       });
       // Otherwise the open app and a background check met. Look again.
@@ -68,12 +68,12 @@ abstract final class AndroidReminders {
     }
   }
 
-  static String _title(Item item, List<Todo> todos) => switch (item) {
+  static String _title(Item item, Vault vault) => switch (item) {
     Event() => S.withCount(
       S.titleOf(item.parsed),
-      todosOf(item, todos).where((t) => !t.parsed.done).length,
+      todosOf(item, vault.todos).where((t) => !t.parsed.done).length,
     ),
-    Todo() => S.todoTitle(item.parsed),
+    Todo() => S.todoTitle(item, vault.eventIndex),
     Memo() => item.text,
   };
 

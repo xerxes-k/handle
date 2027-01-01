@@ -23,6 +23,20 @@ String showLinks(String text) => text.replaceAllMapped(_link, (m) {
   return shown.isEmpty ? m[1]! : shown;
 });
 
+/// Each link in [text]: where it is, its name in small letters, and what it
+/// shows.
+List<({int start, int end, String name, String shown})> linkSpans(
+  String text,
+) => [
+  for (final m in _link.allMatches(text))
+    (
+      start: m.start,
+      end: m.end,
+      name: _target(m[1]!).toLowerCase(),
+      shown: showLinks(m[0]!),
+    ),
+];
+
 /// Todos sharing a name with [event].
 List<Todo> todosOf(Event event, Iterable<Todo> todos) => _of(event, todos);
 
@@ -117,18 +131,64 @@ List<({String path, String link})> linkable(Iterable<String> paths) {
   ];
 }
 
-/// Events sharing a name with [todo].
-List<Event> eventsOf(Todo todo, Iterable<Event> events) {
-  final names = linksIn(todo.raw);
-  if (names.isEmpty) return [];
-  return [
-    for (final e in events)
-      if (e.parsed.names.any(names.contains)) e,
-  ];
+/// Finds the events that todos belong to. Made once for each reading of the
+/// notes, so that long lists stay quick.
+class EventIndex {
+  EventIndex(Iterable<Event> events) : events = List.unmodifiable(events);
+  final List<Event> events;
+
+  /// The places in [events] of those with each name.
+  late final Map<String, List<int>> _named = () {
+    final named = <String, List<int>>{};
+    for (final (i, e) in events.indexed) {
+      for (final name in e.parsed.names) {
+        (named[name] ??= []).add(i);
+      }
+    }
+    return named;
+  }();
+  final _clear = <String, bool>{};
+
+  /// Events sharing a name with [todo].
+  List<Event> of(Todo todo) {
+    final found = {for (final name in linksIn(todo.raw)) ...?_named[name]};
+    return [for (final i in found.toList()..sort()) events[i]];
+  }
+
+  /// As [nameOf] says, for one of [events].
+  String? nameOf(Event event) =>
+      _ownName(event, (name) => (_named[name]?.length ?? 0) > 1);
+
+  /// The names linked in [todo] that needn't be shown in its text, in small
+  /// letters: they are nothing but the names of events.
+  Set<String> hidden(Todo todo) => {
+    for (final name in linksIn(todo.raw))
+      if (_clear[name] ??= (_named[name] ?? const []).any(
+        (i) => _isName(events[i], name),
+      ))
+        name,
+  };
+
+  /// Whether [name] is the whole title, or looks as [withName] adds it. In
+  /// `lunch with [[Kim]]` it may be a person.
+  static bool _isName(Event event, String name) {
+    final text = event.parsed.text, links = linkSpans(text);
+    if (links.length != 1) return false;
+    final link = links.single, before = text.substring(0, link.start);
+    return link.name == name &&
+        link.end == text.length &&
+        (before.isEmpty || holdsMore(before));
+  }
 }
 
 /// The name to link a todo to [event] by. Null if it has none of its own.
-String? nameOf(Event event, Iterable<Event> events) {
+String? nameOf(Event event, Iterable<Event> events) => _ownName(
+  event,
+  (name) =>
+      events.any((e) => !identical(e, event) && e.parsed.names.contains(name)),
+);
+
+String? _ownName(Event event, bool Function(String name) shared) {
   final text = event.parsed.text;
   final links = [for (final m in _link.allMatches(text)) _target(m[1]!)]
     ..removeWhere((name) => name.isEmpty);
@@ -137,11 +197,7 @@ String? nameOf(Event event, Iterable<Event> events) {
   if (_link.matchAsPrefix(text)?.end == text.length) return links.single;
   // Otherwise it may also link to people or places that other events have.
   for (final name in links) {
-    final key = name.toLowerCase();
-    final shared = events.any(
-      (e) => !identical(e, event) && e.parsed.names.contains(key),
-    );
-    if (!shared) return name;
+    if (!shared(name.toLowerCase())) return name;
   }
   return null;
 }
